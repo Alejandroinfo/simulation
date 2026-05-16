@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Town Simulation — Dashboard</title>
+<style>
+:root{
+  --bg:#0e0e12;--bg2:#15151c;--bg3:#1c1c28;--bg4:#23233a;
+  --border:#2a2a45;--text:#d0d0e8;--dim:#666688;--bright:#f0f0ff;
+  --accent:#7aa2f7;--gold:#e0af68;--red:#f7768e;--green:#9ece6a;
+  --yellow:#e0af68;--cyan:#7dcfff;--purple:#bb9af7;--orange:#ff9e64;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13px/1.5 'Cascadia Code','Fira Code',monospace;overflow-x:hidden}
+a{color:var(--accent);text-decoration:none}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+#topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:8px 18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#topbar h1{font-size:14px;color:var(--bright);font-weight:700;letter-spacing:.5px}
+#topbar .meta{color:var(--dim);font-size:12px}
+#crisis-badge{padding:3px 10px;border-radius:3px;font-size:11px;font-weight:700;display:none}
+#crisis-badge.warning{background:#332800;color:var(--yellow);border:1px solid var(--yellow)}
+#crisis-badge.active{background:#330010;color:var(--red);border:1px solid var(--red)}
+#auction-badge{padding:3px 10px;border-radius:3px;font-size:11px;font-weight:700;background:#00112a;color:var(--cyan);border:1px solid var(--cyan);display:none}
+.spacer{flex:1}
+#refresh-btn{background:var(--bg4);color:var(--accent);border:1px solid var(--border);padding:4px 12px;border-radius:3px;cursor:pointer;font:12px monospace}
+#refresh-btn:hover{background:var(--border)}
+#auto-label{font-size:11px;color:var(--dim)}
+#auto-toggle{cursor:pointer;accent-color:var(--accent)}
+
+#layout{display:grid;grid-template-columns:1fr 320px;gap:0;height:calc(100vh - 45px)}
+#main{overflow-y:auto;padding:14px}
+#sidebar{overflow-y:auto;padding:14px;border-left:1px solid var(--border);background:var(--bg2)}
+
+/* ── Cards ──────────────────────────────────────────────────── */
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:4px;margin-bottom:12px;overflow:hidden}
+.card-title{background:var(--bg3);padding:6px 12px;font-size:11px;font-weight:700;color:var(--accent);letter-spacing:.5px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.card-title .badge{font-size:10px;background:var(--bg4);padding:1px 6px;border-radius:2px;color:var(--dim)}
+.card-body{padding:10px 12px}
+
+/* ── Vitals ─────────────────────────────────────────────────── */
+#vitals{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.vital-card{background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:10px 14px}
+.vital-label{font-size:10px;color:var(--dim);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px}
+.vital-value{font-size:22px;font-weight:700;line-height:1}
+.vital-sub{font-size:10px;color:var(--dim);margin-top:3px}
+.v-green{color:var(--green)}.v-yellow{color:var(--yellow)}.v-red{color:var(--red)}.v-cyan{color:var(--cyan)}.v-gold{color:var(--gold)}
+
+/* ── Action Panel ────────────────────────────────────────────── */
+#action-panel{margin-bottom:12px}
+#action-grid{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
+.act-chip{background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:4px 10px;font-size:11px;cursor:pointer;transition:all .15s}
+.act-chip:hover{border-color:var(--accent);color:var(--bright)}
+.act-chip.global{color:var(--dim);border-color:var(--bg4)}
+.act-chip.local{color:var(--cyan)}
+.act-chip.crisis-help{border-color:var(--yellow);color:var(--yellow)}
+#action-note{padding:4px 12px 8px;font-size:10px;color:var(--dim)}
+
+/* ── Bar charts ─────────────────────────────────────────────── */
+.bar-row{display:flex;align-items:center;gap:8px;margin:3px 0}
+.bar-label{width:90px;font-size:11px;color:var(--dim);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-track{flex:1;height:12px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.bar-fill{height:100%;border-radius:2px;transition:width .5s}
+.bar-val{width:55px;font-size:11px;text-align:right}
+.bg-green{background:var(--green)}.bg-yellow{background:var(--yellow)}.bg-red{background:var(--red)}.bg-cyan{background:var(--cyan)}.bg-accent{background:var(--accent)}
+
+/* ── Resources table ─────────────────────────────────────────── */
+#res-table{width:100%;border-collapse:collapse;font-size:12px}
+#res-table th{text-align:left;color:var(--dim);font-weight:400;padding:3px 8px;font-size:10px;border-bottom:1px solid var(--border)}
+#res-table td{padding:4px 8px;border-bottom:1px solid var(--bg3)}
+#res-table tr:hover td{background:var(--bg3)}
+
+/* ── Grid ────────────────────────────────────────────────────── */
+#town-grid{display:inline-grid;gap:2px;padding:10px 12px;font-size:11px;line-height:1.3}
+.cell{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:2px;border:1px solid transparent;cursor:default;transition:all .1s;font-weight:700}
+.cell:hover{border-color:var(--accent);z-index:1;transform:scale(1.1)}
+.d-farming{background:#112210;color:#6fd667}
+.d-market{background:#221a00;color:#d4a000}
+.d-civic{background:#001533;color:#5599ff}
+.d-military{background:#1f0005;color:#e05060}
+.d-healing{background:#00182f;color:#40b8ff}
+.d-slums{background:#181818;color:#777}
+.d-farming.has-bld{background:#1a3318}
+.d-market.has-bld{background:#332800}
+.d-civic.has-bld{background:#001f44}
+.d-military.has-bld{background:#330010}
+.d-healing.has-bld{background:#00253f}
+.d-slums.has-bld{background:#262626}
+.cell.player-pos{box-shadow:0 0 0 2px var(--accent);background:#1a1a3a!important}
+
+/* ── People table ────────────────────────────────────────────── */
+#people-table{width:100%;border-collapse:collapse;font-size:11px}
+#people-table th{text-align:left;padding:4px 8px;color:var(--dim);font-weight:400;border-bottom:1px solid var(--border);font-size:10px}
+#people-table td{padding:3px 8px;border-bottom:1px solid var(--bg3)}
+#people-table tr:hover td{background:var(--bg3)}
+.role-hero{color:var(--yellow);font-weight:700}
+.role-villain{color:var(--red);font-weight:700}
+
+/* ── Sparkline ──────────────────────────────────────────────── */
+#sparkline-svg{width:100%;height:60px}
+
+/* ── Sidebar: Player ─────────────────────────────────────────── */
+.skill-row{display:flex;align-items:center;gap:6px;margin:3px 0}
+.skill-name{width:70px;font-size:10px;color:var(--dim)}
+.skill-bar{flex:1;height:6px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.skill-fill{height:100%;border-radius:2px;background:var(--accent)}
+.skill-val{width:30px;font-size:10px;text-align:right;color:var(--dim)}
+
+/* ── Sidebar: Auction ────────────────────────────────────────── */
+.lot-row{border:1px solid var(--border);border-radius:3px;padding:7px 10px;margin:6px 0;background:var(--bg3)}
+.lot-name{font-size:12px;font-weight:700;color:var(--bright)}
+.lot-cat{font-size:10px;color:var(--dim);margin-left:6px}
+.lot-desc{font-size:11px;color:var(--text);margin:2px 0}
+.lot-crisis{font-size:10px;color:var(--yellow)}
+.lot-bid{display:flex;justify-content:space-between;margin-top:4px}
+.lot-bid-num{font-size:12px;color:var(--gold);font-weight:700}
+.lot-bid-who{font-size:10px;color:var(--dim)}
+.lot-cmd{font-size:10px;color:var(--cyan);margin-top:3px}
+
+/* ── Sidebar: Crisis ─────────────────────────────────────────── */
+#crisis-panel .crisis-body{padding:10px 12px}
+.crisis-type{font-size:14px;font-weight:700;color:var(--red)}
+.crisis-days{font-size:11px;color:var(--dim)}
+.crisis-helps{margin-top:6px}
+.crisis-helps .help-tag{display:inline-block;background:var(--bg4);border:1px solid var(--yellow);color:var(--yellow);border-radius:2px;padding:2px 8px;font-size:10px;margin:2px 3px}
+.crisis-progress{width:100%;height:6px;background:var(--bg4);border-radius:2px;margin:6px 0;overflow:hidden}
+.crisis-bar{height:100%;border-radius:2px;transition:width .5s}
+.crisis-bar.warning{background:var(--yellow)}
+.crisis-bar.active{background:var(--red)}
+
+/* ── Sidebar: Factions ───────────────────────────────────────── */
+.faction-row{margin:6px 0}
+.faction-name{font-size:11px;font-weight:700;color:var(--bright)}
+.faction-mood{font-size:10px;margin-left:6px}
+.mood-trusting{color:var(--green)}.mood-cautious{color:var(--yellow)}.mood-hostile{color:var(--red)}
+.faction-bar{margin:2px 0}
+
+/* ── Sidebar: Crafting ───────────────────────────────────────── */
+.recipe-row{margin:5px 0;padding:5px 8px;border-left:2px solid var(--border);cursor:pointer}
+.recipe-row.can-craft{border-color:var(--green)}
+.recipe-row.cant-craft{border-color:var(--border);opacity:.65}
+.recipe-name{font-size:11px;font-weight:700}
+.recipe-crisis{font-size:10px;color:var(--yellow)}
+.recipe-inputs{font-size:10px;color:var(--dim)}
+.recipe-check{float:right;font-size:12px}
+
+/* ── News ────────────────────────────────────────────────────── */
+.news-item{padding:3px 0;border-bottom:1px solid var(--bg3);font-size:11px;line-height:1.4}
+.news-item.ev-crisis{color:var(--red)}
+.news-item.ev-hero{color:var(--yellow)}
+.news-item.ev-faction{color:var(--cyan)}
+.news-item.ev-auction{color:var(--accent)}
+.news-item.ev-craft{color:var(--green)}
+.news-item.ev-normal{color:var(--dim)}
+
+/* ── Tooltip ─────────────────────────────────────────────────── */
+#tooltip{position:fixed;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:8px 12px;font-size:11px;color:var(--text);pointer-events:none;display:none;z-index:999;max-width:220px}
+
+.section-divider{height:1px;background:var(--border);margin:10px 0}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>🏘 TOWN SIMULATION</h1>
+  <span class="meta" id="town-name">—</span>
+  <span class="meta">Day <strong id="tick">0</strong></span>
+  <span class="meta">Pop <strong id="pop">—</strong></span>
+  <div id="crisis-badge">⚠ CRISIS</div>
+  <div id="auction-badge">🔨 AUCTION</div>
+  <div class="spacer"></div>
+  <label id="auto-label"><input type="checkbox" id="auto-toggle" checked> auto-refresh</label>
+  <button id="refresh-btn" onclick="load()">↻ Refresh</button>
+</div>
+
+<div id="layout">
+<!-- ══ MAIN ═══════════════════════════════════════════════════════ -->
+<div id="main">
+
+  <!-- Vitals -->
+  <div id="vitals">
+    <div class="vital-card"><div class="vital-label">Happiness</div><div class="vital-value v-green" id="v-happy">—</div><div class="vital-sub">avg</div></div>
+    <div class="vital-card"><div class="vital-label">Health</div><div class="vital-value v-cyan" id="v-health">—</div><div class="vital-sub">avg</div></div>
+    <div class="vital-card"><div class="vital-label">Stability</div><div class="vital-value v-yellow" id="v-stab">—</div><div class="vital-sub">0–100</div></div>
+    <div class="vital-card"><div class="vital-label">Treasury</div><div class="vital-value v-gold" id="v-gold">—</div><div class="vital-sub">GDP <span id="v-gdp">—</span>g/day</div></div>
+  </div>
+
+  <!-- Action Panel -->
+  <div class="card" id="action-panel">
+    <div class="card-title">
+      ⚡ Actions available in <span id="act-district" style="color:var(--cyan);margin-left:4px">—</span>
+      <span class="badge" id="act-badge">district</span>
+    </div>
+    <div id="action-grid"></div>
+    <div id="action-note"></div>
+  </div>
+
+  <!-- Resources + Occupations -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+    <div class="card">
+      <div class="card-title">📦 Resources</div>
+      <div class="card-body">
+        <table id="res-table">
+          <thead><tr><th>Resource</th><th>Stock</th><th>Price</th><th>vs pop</th></tr></thead>
+          <tbody id="res-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">👥 Occupations</div>
+      <div class="card-body" id="occ-body"></div>
+    </div>
+  </div>
+
+  <!-- Town Grid -->
+  <div class="card">
+    <div class="card-title">
+      🗺 District Map
+      <span class="badge" style="color:var(--green)">■ Farming</span>
+      <span class="badge" style="color:var(--gold)">■ Market</span>
+      <span class="badge" style="color:var(--accent)">■ Civic</span>
+      <span class="badge" style="color:var(--red)">■ Military</span>
+      <span class="badge" style="color:var(--cyan)">■ Healing</span>
+      <span class="badge">■ Slums</span>
+    </div>
+    <div id="town-grid"></div>
+  </div>
+
+  <!-- People -->
+  <div class="card">
+    <div class="card-title">🧑 Citizens <span class="badge" id="ppl-badge">top 30</span></div>
+    <div style="overflow-x:auto">
+      <table id="people-table">
+        <thead><tr><th>Name</th><th>Job</th><th>District</th><th>HP</th><th>Joy</th><th>Gold</th><th>Role</th></tr></thead>
+        <tbody id="people-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Sparkline -->
+  <div class="card">
+    <div class="card-title">📈 Happiness trend</div>
+    <svg id="sparkline-svg"></svg>
+  </div>
+
+</div><!-- /#main -->
+
+<!-- ══ SIDEBAR ═════════════════════════════════════════════════════ -->
+<div id="sidebar">
+
+  <!-- Player -->
+  <div class="card">
+    <div class="card-title">🧭 The Envoy</div>
+    <div class="card-body">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+        <span id="pl-gold" style="color:var(--gold);font-weight:700">—g</span>
+        <span id="pl-rep" style="color:var(--cyan);font-size:11px">rep —</span>
+        <span id="pl-district" style="color:var(--accent);font-size:11px">—</span>
+      </div>
+      <div id="pl-skills"></div>
+      <div id="pl-perks" style="margin-top:6px;font-size:10px;color:var(--purple)"></div>
+      <div id="pl-items" style="margin-top:6px;font-size:11px;color:var(--yellow)"></div>
+      <div id="pl-won" style="margin-top:6px;font-size:11px;color:var(--purple)"></div>
+      <div id="pl-invest" style="margin-top:6px;font-size:10px;color:var(--dim)"></div>
+    </div>
+    <div style="max-height:90px;overflow-y:auto;padding:6px 12px 8px">
+      <div id="pl-log" style="font-size:10px;color:var(--dim)"></div>
+    </div>
+  </div>
+
+  <!-- Crisis Panel -->
+  <div class="card" id="crisis-panel" style="display:none">
+    <div class="card-title" style="color:var(--red)">🔥 Crisis</div>
+    <div class="crisis-body">
+      <div class="crisis-type" id="cr-type">—</div>
+      <div class="crisis-days" id="cr-days">—</div>
+      <div class="crisis-progress"><div class="crisis-bar" id="cr-bar"></div></div>
+      <div class="crisis-helps" id="cr-helps"></div>
+    </div>
+  </div>
+
+  <!-- Auction Panel -->
+  <div class="card" id="auction-panel" style="display:none">
+    <div class="card-title" style="color:var(--accent)">🔨 Auction — Closes Day <span id="auc-close">—</span></div>
+    <div class="card-body" id="auc-lots"></div>
+  </div>
+
+  <!-- Factions -->
+  <div class="card">
+    <div class="card-title">⚖ Factions</div>
+    <div class="card-body" id="factions-body"></div>
+  </div>
+
+  <!-- Crafting Reference -->
+  <div class="card">
+    <div class="card-title">⚗ Crafting <span class="badge" id="craft-note">—</span></div>
+    <div class="card-body" id="crafting-body"></div>
+  </div>
+
+  <!-- Rival -->
+  <div class="card" id="rival-panel" style="display:none">
+    <div class="card-title" style="color:var(--orange)">👤 Rival Envoy</div>
+    <div class="card-body" id="rival-body"></div>
+  </div>
+
+  <!-- Special characters -->
+  <div class="card" id="specials-panel" style="display:none">
+    <div class="card-title">🌟 Specials</div>
+    <div class="card-body" id="specials-body"></div>
+  </div>
+
+  <!-- News -->
+  <div class="card">
+    <div class="card-title">📰 Recent News</div>
+    <div class="card-body" id="news-body" style="max-height:200px;overflow-y:auto"></div>
+  </div>
+
+</div><!-- /#sidebar -->
+</div><!-- /#layout -->
+
+<div id="tooltip"></div>
+
+<script>
+const CRISIS_ITEMS = {
+  drought:   ["water_cache","Water Purifier"],
+  plague:    ["healing_potion","medicine_stockpile","Healer's Satchel","Alchemist's Furnace"],
+  famine:    ["food_cache","Ancient Plow"],
+  crime_wave:["fortification_kit","militia_arms","Captain's Horn","Sealed Letter"],
+  collapse:  ["scholars_tome","Council Writ"],
+};
+const RECIPES = {
+  "healing_potion":    {desc:"Heals 3 citizens by 40hp",  crisis:"plague",     inputs:"medicine:80 knowledge:30"},
+  "water_cache":       {desc:"Store 300u water",          crisis:"drought",    inputs:"water:150 wood:80"},
+  "food_cache":        {desc:"Store 400u food",           crisis:"famine",     inputs:"food:400 wood:60"},
+  "fortification_kit": {desc:"Halve crime damage (7d)",   crisis:"crime_wave", inputs:"stone:200 wood:120"},
+  "medicine_stockpile":{desc:"+120u medicine",            crisis:"plague",     inputs:"medicine:120 knowledge:50"},
+  "militia_arms":      {desc:"Militia +20 str (10d)",     crisis:"crime_wave", inputs:"stone:150 wood:100"},
+  "scholars_tome":     {desc:"Hero x2 (5d)",              crisis:"",           inputs:"knowledge:250 wood:50"},
+  "trade_goods":       {desc:"+100g auction",             crisis:"",           inputs:"gold:60 wood:40 stone:20"},
+};
+const DISTRICT_ACTIONS = {
+  farming:  ["fund_harvest","craft","buy","sell"],
+  market:   ["buy","sell","craft","bid","auction","negotiate"],
+  civic:    ["invest","withdraw","build","organize_watch","negotiate"],
+  military: ["recruit_militia","organize_watch","build"],
+  healing:  ["heal","craft","donate"],
+  slums:    ["expose","inspire_hero","encourage","talk"],
+};
+const GLOBAL_ACTIONS = ["observe","scout","talk","encourage","nearby","move","player","status",
+                        "news","list","find","investigate","journal","finances","craft","use_item"];
+
+let data=null; let autoRefresh=true; let refreshInterval=null;
+
+function pct(v,mx=100){return Math.min(100,Math.max(0,v/mx*100)).toFixed(1)+"%"}
+function statColor(v){return v>60?"var(--green)":v>35?"var(--yellow)":"var(--red)"}
+function escH(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+
+async function load(){
+  try{
+    const r=await fetch("world_state.json?t="+Date.now());
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    data=await r.json(); render();
+  }catch(e){
+    document.getElementById("tick").textContent="error: "+e.message;
+  }
+}
+
+function render(){
+  if(!data)return;
+  const t=data, pl=data.player||{};
+
+  // Topbar
+  document.getElementById("town-name").textContent=t.name;
+  document.getElementById("tick").textContent=t.tick;
+  document.getElementById("pop").textContent=t.population;
+
+  // Vitals
+  const hpc=statColor(t.avg_happiness), hc=statColor(t.avg_health), sc=statColor(t.stability*100);
+  document.getElementById("v-happy").style.color=hpc;
+  document.getElementById("v-health").style.color=hc;
+  document.getElementById("v-stab").style.color=sc;
+  document.getElementById("v-happy").textContent=t.avg_happiness;
+  document.getElementById("v-health").textContent=t.avg_health;
+  document.getElementById("v-stab").textContent=Math.round(t.stability*100);
+  document.getElementById("v-gold").textContent=Math.round(t.treasury)+"g";
+  document.getElementById("v-gdp").textContent=Math.round(t.gdp);
+
+  renderCrisis(t);
+  renderAuction(t);
+  renderActionPanel(t,pl);
+  renderResources(t);
+  renderOccupations(t);
+  renderGrid(t,pl);
+  renderPeople(t);
+  renderSparkline(t);
+  renderPlayer(pl,t);
+  renderFactions(t);
+  renderCrafting(t,pl);
+  renderRival(t);
+  renderSpecials(t);
+  renderNews(t);
+}
+
+function renderCrisis(t){
+  const badge=document.getElementById("crisis-badge");
+  const panel=document.getElementById("crisis-panel");
+  const c=t.crisis;
+  if(!c){badge.style.display="none";panel.style.display="none";return;}
+  panel.style.display="block";
+  const maxDays=40;
+  if(c.active){
+    badge.className="crisis-badge active";badge.style.display="block";
+    badge.textContent="🔥 "+c.type.toUpperCase()+" ACTIVE";
+    document.getElementById("cr-type").textContent=c.type.toUpperCase()+" (day "+(c.days_active+1)+" of 5)";
+    document.getElementById("cr-days").textContent="Crisis is happening now!";
+    const b=document.getElementById("cr-bar");b.className="crisis-bar active";b.style.width="100%";
+  }else if(c.days_until<=8){
+    badge.className="crisis-badge warning";badge.style.display="block";
+    badge.textContent="⚠ "+c.type+" in "+c.days_until+"d";
+    document.getElementById("cr-type").textContent=c.type+" approaching";
+    document.getElementById("cr-days").textContent=c.days_until+" days until crisis (severity "+c.severity.toFixed(1)+")";
+    const b=document.getElementById("cr-bar");b.className="crisis-bar warning";
+    b.style.width=pct(maxDays-c.days_until,maxDays);
+  }else{
+    badge.style.display="none";
+    document.getElementById("cr-type").textContent=c.type;
+    document.getElementById("cr-days").textContent=c.days_until+" days until warning signs";
+    const b=document.getElementById("cr-bar");b.className="crisis-bar";b.style.background="var(--dim)";
+    b.style.width=pct(maxDays-c.days_until,maxDays);
+  }
+  const helps=CRISIS_ITEMS[c.type]||[];
+  const helpEl=document.getElementById("cr-helps");
+  helpEl.innerHTML=helps.length?"<div style='font-size:10px;color:var(--dim);margin-bottom:3px'>Prepare:</div>"+
+    helps.map(h=>"<span class='help-tag'>"+escH(h)+"</span>").join(""):"";
+}
+
+function renderAuction(t){
+  const ab=document.getElementById("auction-badge");
+  const ap=document.getElementById("auction-panel");
+  if(!t.auction){ab.style.display="none";ap.style.display="none";return;}
+  ab.style.display="block";
+  ab.textContent="🔨 AUCTION closes Day "+t.auction.day_close;
+  ap.style.display="block";
+  document.getElementById("auc-close").textContent=t.auction.day_close;
+  const lots=t.auction.lots||[];
+  document.getElementById("auc-lots").innerHTML=lots.map(lot=>{
+    const won=lot.won_by&&lot.won_by!="nobody";
+    return `<div class="lot-row" style="${won?"opacity:.5":""}">
+      <div><span class="lot-name">${escH(lot.name)}</span><span class="lot-cat">[${lot.cat}]</span></div>
+      <div class="lot-desc">${escH(lot.desc)}</div>
+      ${lot.crisis_type?`<div class="lot-crisis">helps vs ${lot.crisis_type}</div>`:""}
+      <div class="lot-bid">
+        <span class="lot-bid-num">${Math.round(lot.current_bid)}g</span>
+        <span class="lot-bid-who">${lot.current_bidder?escH(lot.current_bidder):"no bids"}</span>
+      </div>
+      ${!won?`<div class="lot-cmd">→ bid ${lot.slot} <amount></div>`:"<div style='color:var(--green);font-size:10px'>won by "+escH(lot.won_by)+"</div>"}
+    </div>`;
+  }).join("");
+}
+
+function renderActionPanel(t,pl){
+  const district=pl.district||"civic";
+  document.getElementById("act-district").textContent=district;
+  document.getElementById("act-badge").textContent=district+" district";
+  const localActions=DISTRICT_ACTIONS[district]||[];
+  const globalActions=GLOBAL_ACTIONS;
+  const crisis=t.crisis;
+  const crisisHelps=crisis?CRISIS_ITEMS[crisis.type]||[]:[];
+  // Recipe names that match crisis
+  const helpRecipes=Object.keys(RECIPES).filter(k=>RECIPES[k].crisis===crisis?.type);
+
+  let html="";
+  // Local first
+  for(const a of localActions){
+    const isHelpful=helpRecipes.includes(a);
+    html+=`<div class="act-chip local${isHelpful?" crisis-help":""}" title="${escH(getActionTip(a))}">${a}</div>`;
+  }
+  // Divider conceptually - then globals
+  for(const a of globalActions){
+    if(!localActions.includes(a)){
+      html+=`<div class="act-chip global" title="${escH(getActionTip(a))}">${a}</div>`;
+    }
+  }
+  document.getElementById("action-grid").innerHTML=html;
+
+  // Note about crisis prep
+  let note="";
+  if(crisis&&!crisis.active&&crisis.days_until<=8&&helpRecipes.length){
+    note=`⚠ ${crisis.type} in ${crisis.days_until}d — craft: ${helpRecipes.join(", ")} to prepare`;
+  } else if(crisis&&crisis.active){
+    note=`🔥 Crisis active! Use crafted items with use_item.`;
+  }
+  document.getElementById("action-note").textContent=note;
+}
+
+function getActionTip(a){
+  const tips={
+    buy:"buy <resource> <amount> — purchase from town market",
+    sell:"sell <resource> <amount> — sell from your inventory",
+    donate:"donate <resource> <amount> — give to town (rep boost)",
+    invest:"invest <amount> — 5% return after 5 days [civic]",
+    withdraw:"withdraw — collect matured investments [civic]",
+    fund_harvest:"fund_harvest — pay farmers for big harvest [farming]",
+    craft:"craft [recipe] — use town resources to make items",
+    use_item:"use_item [name] — apply a crafted item effect",
+    bid:"bid <slot> <amount> — place auction bid",
+    auction:"auction — view current auction lots",
+    negotiate:"negotiate [f1] [f2] — broker faction peace [civic/market]",
+    organize_watch:"organize_watch — reduce crime (~50g) [civic/military]",
+    recruit_militia:"recruit_militia — train soldiers [military]",
+    expose:"expose <name> — reveal a villain publicly",
+    inspire_hero:"inspire_hero <name> — needs bond>=0.6, rep>=55",
+    heal:"heal <name> — medical treatment (20g) [healing]",
+    encourage:"encourage <name> — boost health+happiness (free)",
+    observe:"observe — full town survey (1 day)",
+    scout:"scout — find villains, heroes, shortages (1 day)",
+    talk:"talk <name> — build bond with citizen (1 day)",
+    nearby:"nearby — see who's here and what you can do",
+    move:"move <district> — travel to another district",
+    investigate:"investigate — crisis intel, rival activity",
+    build:"build <building> [x y] — construct a building [civic/market/...]",
+    expose_rival:"expose_rival — needs 3 bonded witnesses",
+  };
+  return tips[a]||a;
+}
+
+function renderResources(t){
+  const res=t.resources||{};const prices=t.prices||{};const pop=t.population;
+  const order=["food","water","wood","stone","gold","medicine","knowledge"];
+  const needs={food:2,water:2,wood:0.5,stone:0.5,gold:0,medicine:0.1,knowledge:0.05};
+  const rows=order.map(r=>{
+    const v=res[r]||0,p=prices[r]||0,need=needs[r]*pop;
+    const ratio=need>0?v/need:99;
+    const color=need>0?(ratio>1.5?"var(--green)":ratio>0.7?"var(--yellow)":"var(--red)"):"var(--dim)";
+    const status=need>0?(ratio>1.5?"surplus":ratio>0.7?"ok":"LOW"):"—";
+    return `<tr><td style="color:var(--dim)">${r}</td><td style="color:${color};font-weight:700">${Math.round(v)}</td><td style="color:var(--dim)">${p.toFixed(2)}g</td><td style="font-size:10px;color:${color}">${status}</td></tr>`;
+  });
+  document.getElementById("res-body").innerHTML=rows.join("");
+}
+
+function renderOccupations(t){
+  const occ=t.occupation_counts||{};
+  const pop=t.population||1;
+  const sorted=Object.entries(occ).sort((a,b)=>b[1]-a[1]);
+  const html=sorted.map(([name,count])=>{
+    const pct2=count/pop*100;
+    return `<div class="bar-row"><div class="bar-label">${name}</div>
+    <div class="bar-track"><div class="bar-fill bg-accent" style="width:${pct2.toFixed(1)}%"></div></div>
+    <div class="bar-val" style="color:var(--dim)">${count}</div></div>`;
+  }).join("");
+  document.getElementById("occ-body").innerHTML=html;
+}
+
+function renderGrid(t,pl){
+  const g=t.grid;if(!g||!g.length)return;
+  const h=g.length,w=g[0].length;
+  const playerDist=pl.district||"civic";
+  let html="";
+  const grid=document.getElementById("town-grid");
+  grid.style.gridTemplateColumns=`repeat(${w},28px)`;
+  for(let y=0;y<h;y++){for(let x=0;x<w;x++){
+    const c=g[y][x];
+    const d=c.district||"slums";
+    const hasB=c.building&&c.building!=="empty";
+    const inDist=d===playerDist;
+    const cls=`cell d-${d}${hasB?" has-bld":""}${inDist?" player-pos":""}`;
+    const icon=hasB?c.icon:".";
+    const tip=`(${x},${y}) ${d} — ${c.building||"empty"}${c.level>1?" lv"+c.level:""}`;
+    html+=`<div class="${cls}" title="${escH(tip)}">${escH(icon)}</div>`;
+  }}
+  grid.innerHTML=html;
+}
+
+function renderPeople(t){
+  const people=t.people||[];
+  document.getElementById("ppl-badge").textContent="top "+people.length;
+  const rows=people.map(p=>{
+    const hc=statColor(p.health),jc=statColor(p.happiness);
+    const roleClass=p.role==="hero"?"role-hero":p.role==="villain"?"role-villain":"";
+    const roleIcon=p.role==="hero"?"★":p.role==="villain"?"✗":"";
+    return `<tr>
+      <td class="${roleClass}">${escH(p.name)}</td>
+      <td style="color:var(--dim)">${p.occupation}</td>
+      <td style="font-size:10px;color:var(--dim)">${p.district||"?"}</td>
+      <td style="color:${hc}">${Math.round(p.health)}</td>
+      <td style="color:${jc}">${Math.round(p.happiness)}</td>
+      <td style="color:var(--gold)">${Math.round(p.wealth)}g</td>
+      <td class="${roleClass}">${roleIcon}</td>
+    </tr>`;
+  });
+  document.getElementById("people-body").innerHTML=rows.join("");
+}
+
+function renderSparkline(t){
+  const ch=(t.chronicle||[]).slice(-40);
+  if(ch.length<2)return;
+  const svg=document.getElementById("sparkline-svg");
+  const W=svg.clientWidth||600,H=54;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const vals=ch.map(c=>c.avg_happiness);
+  const mn=Math.min(...vals),mx=Math.max(...vals);
+  const range=mx-mn||1;
+  const pts=ch.map((c,i)=>{
+    const x=i/(ch.length-1)*W;
+    const y=H-2-(c.avg_happiness-mn)/range*(H-6);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  svg.innerHTML=`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="4" y="12" fill="var(--dim)" font-size="9">joy ${mx.toFixed(1)}</text>
+    <text x="4" y="${H-3}" fill="var(--dim)" font-size="9">${mn.toFixed(1)}</text>`;
+}
+
+function renderPlayer(pl,t){
+  if(!pl)return;
+  document.getElementById("pl-gold").textContent=(pl.gold||0).toFixed(0)+"g";
+  document.getElementById("pl-rep").textContent="rep "+(pl.reputation||0).toFixed(0)+"/100";
+  document.getElementById("pl-district").textContent="📍 "+(pl.district||"?");
+  const skills=pl.skills||{};
+  document.getElementById("pl-skills").innerHTML=Object.entries(skills).map(([k,v])=>`
+    <div class="skill-row"><div class="skill-name">${k}</div>
+    <div class="skill-bar"><div class="skill-fill" style="width:${pct(v)}"></div></div>
+    <div class="skill-val">${Math.round(v)}</div></div>`).join("");
+  const perks=Object.entries(pl.active_perks||{}).filter(([k,exp])=>(t.tick||0)<=exp);
+  document.getElementById("pl-perks").textContent=perks.length?"Perks: "+perks.map(([k])=>k).join(", "):"";
+  const items=pl.crafted_items||[];
+  document.getElementById("pl-items").textContent=items.length?"🎒 "+items.map(i=>i.name+(i.uses>1?" x"+i.uses:"")).join(", "):"";
+  const won=pl.won_items||[];
+  const wonEl=document.getElementById("pl-won");
+  if(won.length){
+    const cats={tool:"🔧",artifact:"⚙",influence:"📜"};
+    wonEl.innerHTML="<div style='color:var(--dim);font-size:10px;margin-bottom:2px'>Auction wins:</div>"+
+      won.map(w=>`<span title="${escH(w.desc)}" style="margin-right:6px">${cats[w.cat]||"★"} ${escH(w.name)}</span>`).join("");
+  } else {
+    wonEl.textContent="";
+  }
+  const invs=pl.investments||[];
+  const active=invs.filter(i=>!i.returned);
+  document.getElementById("pl-invest").textContent=active.length?
+    "💰 "+active.length+" investment(s), "+active.reduce((s,i)=>s+i.amount,0).toFixed(0)+"g locked":"";
+  const log=pl.log||[];
+  document.getElementById("pl-log").innerHTML=log.slice(-5).reverse().map(l=>`<div>› ${escH(l)}</div>`).join("");
+}
+
+function renderFactions(t){
+  const factions=t.factions||[];
+  if(!factions.length){document.getElementById("factions-body").innerHTML="<div style='color:var(--dim);font-size:11px'>No faction data</div>";return;}
+  let html="";
+  for(const f of factions){
+    const coop=f.cooperativeness*100;
+    const mc=f.mood==="trusting"?"mood-trusting":f.mood==="hostile"?"mood-hostile":"mood-cautious";
+    html+=`<div class="faction-row">
+      <div><span class="faction-name">${escH(f.name)}</span><span class="faction-mood ${mc}">${f.mood}</span></div>
+      <div class="bar-row" style="margin:2px 0">
+        <div class="bar-track" style="flex:1"><div class="bar-fill" style="width:${pct(coop)};background:${coop>60?"var(--green)":coop>35?"var(--yellow)":"var(--red)"}"></div></div>
+        <div style="width:30px;font-size:10px;text-align:right;color:var(--dim)">${coop.toFixed(0)}%</div>
+      </div>
+      ${f.history&&f.history.length?`<div style="font-size:10px;color:var(--dim)">Last: vs ${escH(f.history[f.history.length-1].vs)} — ${f.history[f.history.length-1].action}</div>`:""}
+    </div>`;
+  }
+  document.getElementById("factions-body").innerHTML=html;
+}
+
+function renderCrafting(t,pl){
+  const res=t.resources||{};
+  const crisis=t.crisis;
+  const crisisType=crisis?crisis.type:"";
+  const items=Object.entries(RECIPES);
+  let canCount=0;
+  let html="";
+  for(const [key,r] of items){
+    // Check if inputs available (simplified)
+    const inputParts=r.inputs.split(" ");
+    let canCraft=true;
+    for(const inp of inputParts){
+      const [rname,amt]=inp.split(":");
+      if((res[rname]||0)<parseFloat(amt)){canCraft=false;break;}
+    }
+    if(canCraft)canCount++;
+    const isCrisisHelp=r.crisis===crisisType&&crisisType;
+    html+=`<div class="recipe-row ${canCraft?"can-craft":"cant-craft"}">
+      <span class="recipe-check">${canCraft?"✓":"✗"}</span>
+      <div class="recipe-name">${escH(key.replace(/_/g," "))}${isCrisisHelp?` <span style="color:var(--red)">★</span>`:""}</div>
+      ${r.crisis?`<div class="recipe-crisis">vs ${r.crisis}</div>`:""}
+      <div class="recipe-inputs">${escH(r.inputs.replace(/:/g,": "))}</div>
+    </div>`;
+  }
+  document.getElementById("craft-note").textContent=canCount+" craftable";
+  document.getElementById("crafting-body").innerHTML=html;
+}
+
+function renderRival(t){
+  const rv=t.rival;
+  const panel=document.getElementById("rival-panel");
+  const body=document.getElementById("rival-body");
+  if(!rv){panel.style.display="none";return;}
+  panel.style.display="block";
+  body.innerHTML=`
+    <div style="font-weight:700;color:var(--orange)">${escH(rv.name)}</div>
+    <div style="font-size:11px;color:var(--dim)">Goal: <span style="color:var(--text)">${rv.goal}</span> | District: ${rv.district}</div>
+    <div style="font-size:11px;color:var(--dim)">Gold: ${Math.round(rv.gold)}g | Rep: ${Math.round(rv.reputation)}/100</div>
+    <div style="font-size:11px;color:var(--dim)">Days active: ${rv.days_active}</div>
+    ${(rv.log||[]).slice(-2).map(l=>`<div style="font-size:10px;color:var(--dim);margin-top:3px">› ${escH(l)}</div>`).join("")}
+    <div style="font-size:10px;color:var(--cyan);margin-top:6px">→ rival | expose_rival (needs 3 bonds)</div>
+  `;
+}
+
+function renderSpecials(t){
+  const heroes=t.heroes||[],villains=t.villains||[];
+  const panel=document.getElementById("specials-panel");
+  const body=document.getElementById("specials-body");
+  if(!heroes.length&&!villains.length){panel.style.display="none";return;}
+  panel.style.display="block";
+  let html="";
+  for(const h of heroes) html+=`<div style="color:var(--yellow);margin:3px 0">★ <b>${escH(h)}</b></div>`;
+  for(const v of villains) html+=`<div style="color:var(--red);margin:3px 0">✗ <b>${escH(v)}</b></div>`;
+  body.innerHTML=html;
+}
+
+function renderNews(t){
+  const news=(t.news||[]).slice(-15).reverse();
+  const crisisWords=["CRISIS","plague","fire","VILLAIN","OBITUARY","FAILED","EXPOSED","FORFEIT"];
+  const heroWords=["HERO","FESTIVAL","DISCOVERY","harvest","NEGOTIATION","BUILD","CRAFTED"];
+  const factionWords=["FACTIONS","FACTION"];
+  const auctionWords=["AUCTION","BID"];
+  document.getElementById("news-body").innerHTML=news.map(n=>{
+    let cls="ev-normal";
+    if(crisisWords.some(w=>n.includes(w)))cls="ev-crisis";
+    else if(auctionWords.some(w=>n.includes(w)))cls="ev-auction";
+    else if(heroWords.some(w=>n.includes(w)))cls="ev-hero";
+    else if(factionWords.some(w=>n.includes(w)))cls="ev-faction";
+    return `<div class="news-item ${cls}">${escH(n)}</div>`;
+  }).join("");
+}
+
+// Auto-refresh
+document.getElementById("auto-toggle").addEventListener("change",function(){
+  autoRefresh=this.checked;
+  if(autoRefresh)refreshInterval=setInterval(load,2000);
+  else clearInterval(refreshInterval);
+});
+refreshInterval=setInterval(load,2000);
+load();
+</script>
+</body>
+</html>
